@@ -1,0 +1,19 @@
+# Obsidian workspace files
+.obsidian/workspace
+.obsidian/workspace-mobile.json
+.obsidian/cache
+.obsidian/community-plugins.json
+.obsidian/core-plugins-migration.json
+.obsidian/plugins/*/data.json
+
+# macOS
+.DS_Store
+._*
+
+# Claude Code
+.claude/
+
+# Temporary files
+*.tmp
+*.bak
+~*
