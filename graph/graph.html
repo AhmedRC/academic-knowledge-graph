@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Brain Knowledge Graph</title>
+  <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: #eee; }
+    .header { padding: 20px; background: #16213e; border-bottom: 2px solid #0f3460; }
+    .header h1 { color: #e94560; margin-bottom: 10px; }
+    .header p { color: #aaa; }
+    .container { display: flex; height: calc(100vh - 80px); }
+    .sidebar { width: 300px; background: #16213e; padding: 20px; overflow-y: auto; border-right: 1px solid #0f3460; }
+    .main { flex: 1; position: relative; }
+    #network { width: 100%; height: 100%; }
+    .legend { margin-top: 20px; }
+    .legend h3 { color: #e94560; margin-bottom: 10px; font-size: 14px; }
+    .legend-item { display: flex; align-items: center; margin-bottom: 8px; font-size: 13px; }
+    .legend-color { width: 16px; height: 16px; border-radius: 50%; margin-right: 10px; }
+    .stats { margin-top: 20px; padding: 15px; background: #0f3460; border-radius: 8px; }
+    .stats h3 { color: #e94560; margin-bottom: 10px; font-size: 14px; }
+    .stat-row { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 13px; }
+    .stat-value { color: #4ecca3; font-weight: bold; }
+    .node-info { margin-top: 20px; padding: 15px; background: #0f3460; border-radius: 8px; display: none; }
+    .node-info h3 { color: #e94560; margin-bottom: 10px; font-size: 14px; }
+    .node-info .label { color: #aaa; font-size: 12px; }
+    .node-info .value { color: #4ecca3; font-weight: bold; }
+    .community-selector { margin-top: 15px; }
+    .community-selector select { width: 100%; padding: 8px; background: #0f3460; color: #eee; border: 1px solid #e94560; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>AI Brain Knowledge Graph</h1>
+    <p>Academic paper wiki - Research connections across fatigue, concrete structures, and strengthening</p>
+  </div>
+  <div class="container">
+    <div class="sidebar">
+      <div class="stats">
+        <h3>Graph Statistics</h3>
+        <div class="stat-row"><span>Nodes:</span><span class="stat-value" id="nodeCount">58</span></div>
+        <div class="stat-row"><span>Edges:</span><span class="stat-value" id="edgeCount">287</span></div>
+        <div class="stat-row"><span>Communities:</span><span class="stat-value" id="communityCount">5</span></div>
+      </div>
+
+      <div class="community-selector">
+        <label style="color: #aaa; font-size: 13px;">Filter by Community:</label>
+        <select id="communityFilter" onchange="filterByCommunity(this.value)">
+          <option value="all">All Communities</option>
+          <option value="0">Cross-Cutting Concepts</option>
+          <option value="1">Deep Beams & Damage Mechanics</option>
+          <option value="2">Size Effect & Fracture</option>
+          <option value="3">Moving Load & Plain Bars</option>
+          <option value="4">CFRP Strengthening</option>
+        </select>
+      </div>
+
+      <div class="legend">
+        <h3>Node Types</h3>
+        <div class="legend-item"><div class="legend-color" style="background: #ff6b6b;"></div>Source Papers</div>
+        <div class="legend-item"><div class="legend-color" style="background: #4ecdc4;"></div>Authors</div>
+        <div class="legend-item"><div class="legend-color" style="background: #45b7d1;"></div>Methods</div>
+        <div class="legend-item"><div class="legend-color" style="background: #96ceb4;"></div>Materials</div>
+        <div class="legend-item"><div class="legend-color" style="background: #ffeaa7; color: #333;"></div>Concepts</div>
+        <div class="legend-item"><div class="legend-color" style="background: #dfe6e9; color: #333;"></div>Research Gaps</div>
+      </div>
+
+      <div class="node-info" id="nodeInfo">
+        <h3>Selected Node</h3>
+        <div class="label">Name:</div>
+        <div class="value" id="selectedLabel" style="margin-bottom: 10px;"></div>
+        <div class="label">Type:</div>
+        <div class="value" id="selectedType" style="margin-bottom: 10px;"></div>
+        <div class="label">Connections:</div>
+        <div class="value" id="selectedConnections"></div>
+      </div>
+    </div>
+    <div class="main">
+      <div id="network"></div>
+    </div>
+  </div>
+
+  <script type="text/javascript">
+    const graphData = {
+      "nodes": [
+        {"id": "aci-2000-deep-beams-fatigue-web-reinforcement", "type": "source", "label": "ACI 2000 - Deep Beams", "community": 1},
+        {"id": "aci-2001-damage-constitutive-model-rc-fatigue", "type": "source", "label": "ACI 2001 - Damage Model", "community": 1},
+        {"id": "zhang-2001-fatigue-size-effect-concrete", "type": "source", "label": "Zhang 2001 - Size Effect", "community": 2},
+        {"id": "drar-2016-fatigue-rc-slabs-plain-bars", "type": "source", "label": "Drar 2016 - Plain Bars", "community": 3},
+        {"id": "banjara-2019-flexural-deficient-cfrp-fatigue", "type": "source", "label": "Banjara 2019 - CFRP", "community": 4},
+        {"id": "Susanto Teng", "type": "author", "label": "Susanto Teng", "community": 1},
+        {"id": "Wei Ma", "type": "author", "label": "Wei Ma", "community": 1},
+        {"id": "Fang Wang", "type": "author", "label": "Fang Wang", "community": 1},
+        {"id": "Jun Zhang", "type": "author", "label": "Jun Zhang", "community": 2},
+        {"id": "Victor C. Li", "type": "author", "label": "Victor C. Li", "community": 2},
+        {"id": "Henrik Stang", "type": "author", "label": "Henrik Stang", "community": 2},
+        {"id": "Ahmed Attia Drar", "type": "author", "label": "Ahmed Attia Drar", "community": 3},
+        {"id": "Takashi Matsumoto", "type": "author", "label": "Takashi Matsumoto", "community": 3},
+        {"id": "Nawal Kishor Banjara", "type": "author", "label": "Nawal K. Banjara", "community": 4},
+        {"id": "K. Ramanjaneyulu", "type": "author", "label": "K. Ramanjaneyulu", "community": 4},
+        {"id": "Continuum Damage Mechanics", "type": "method", "label": "Continuum Damage Mechanics", "community": 1},
+        {"id": "Constitutive Modeling", "type": "method", "label": "Constitutive Modeling", "community": 1},
+        {"id": "Fatigue Testing Of Deep Beams", "type": "method", "label": "Fatigue Testing (Deep Beams)", "community": 1},
+        {"id": "Extended ACI Deep Beam Fatigue Equations", "type": "method", "label": "Extended ACI Equations", "community": 1},
+        {"id": "Semianalytical Method", "type": "method", "label": "Semianalytical Method", "community": 2},
+        {"id": "Fatigue Testing", "type": "method", "label": "Fatigue Testing", "community": 2},
+        {"id": "Bridging Stress Degradation", "type": "method", "label": "Bridging Stress Degradation", "community": 3},
+        {"id": "Smear Crack Model", "type": "method", "label": "Smear Crack Model", "community": 3},
+        {"id": "CFRP Strengthening", "type": "method", "label": "CFRP Strengthening", "community": 4},
+        {"id": "Finite Element Analysis", "type": "method", "label": "Finite Element Analysis", "community": 1},
+        {"id": "Reinforced Concrete", "type": "material", "label": "Reinforced Concrete", "community": 1},
+        {"id": "Concrete", "type": "material", "label": "Concrete", "community": 2},
+        {"id": "Plain Bar Reinforcement", "type": "material", "label": "Plain Bar Reinforcement", "community": 3},
+        {"id": "CFRP Fabric", "type": "material", "label": "CFRP Fabric", "community": 4},
+        {"id": "Fatigue Loading", "type": "concept", "label": "Fatigue Loading", "community": 0},
+        {"id": "Shear Strength", "type": "concept", "label": "Shear Strength", "community": 1},
+        {"id": "Deep Beams", "type": "concept", "label": "Deep Beams", "community": 1},
+        {"id": "Diagonal Cracking", "type": "concept", "label": "Diagonal Cracking", "community": 1},
+        {"id": "Web Reinforcement", "type": "concept", "label": "Web Reinforcement", "community": 1},
+        {"id": "Damage Mechanics", "type": "concept", "label": "Damage Mechanics", "community": 1},
+        {"id": "Strength Degradation", "type": "concept", "label": "Strength Degradation", "community": 1},
+        {"id": "S-N Curve", "type": "concept", "label": "S-N Curve", "community": 0},
+        {"id": "Size Effect", "type": "concept", "label": "Size Effect", "community": 2},
+        {"id": "Fatigue Life", "type": "concept", "label": "Fatigue Life", "community": 0},
+        {"id": "Flexural Fatigue", "type": "concept", "label": "Flexural Fatigue", "community": 2},
+        {"id": "Crack Bridging", "type": "concept", "label": "Crack Bridging", "community": 2},
+        {"id": "Fracture Mechanics", "type": "concept", "label": "Fracture Mechanics", "community": 2},
+        {"id": "Moving Load Fatigue", "type": "concept", "label": "Moving Load Fatigue", "community": 3},
+        {"id": "Punching Shear Failure", "type": "concept", "label": "Punching Shear Failure", "community": 3},
+        {"id": "Flexural Deficiency", "type": "concept", "label": "Flexural Deficiency", "community": 4},
+        {"id": "S-N Expression", "type": "concept", "label": "S-N Expression", "community": 4},
+        {"id": "2d-to-3d-fatigue-model-extension", "type": "gap", "label": "2D to 3D Extension", "community": 1},
+        {"id": "bond-slip-fatigue-modeling", "type": "gap", "label": "Bond-Slip Modeling", "community": 1},
+        {"id": "steel-fatigue-degradation-model", "type": "gap", "label": "Steel Degradation Model", "community": 1},
+        {"id": "variable-amplitude-fatigue", "type": "gap", "label": "Variable-Amplitude Fatigue", "community": 1},
+        {"id": "biaxial-fatigue-validation", "type": "gap", "label": "Biaxial Fatigue Validation", "community": 1},
+        {"id": "fatigue-behavior-at-other-shear-span-depth-ratios", "type": "gap", "label": "Other Shear Span Ratios", "community": 1},
+        {"id": "conservatism-in-extended-aci-fatigue-predictions", "type": "gap", "label": "ACI Conservatism", "community": 1},
+        {"id": "flexural-fatigue-failure-in-deep-beams", "type": "gap", "label": "Flexural Failure in Deep Beams", "community": 1},
+        {"id": "variable-amplitude-fatigue-in-deep-beams", "type": "gap", "label": "Variable-Amplitude (Deep Beams)", "community": 1},
+        {"id": "lack-of-fatigue-size-effect-experiments", "type": "gap", "label": "Size Effect Experiments", "community": 2},
+        {"id": "missing-crack-initiation-phase-in-fatigue-model", "type": "gap", "label": "Missing Crack Initiation", "community": 2},
+        {"id": "envelope-curve-validity-in-flexural-fatigue", "type": "gap", "label": "Envelope Curve Validity", "community": 2},
+        {"id": "plain-vs-deformed-bar-fatigue-comparison", "type": "gap", "label": "Plain vs Deformed Bars", "community": 3},
+        {"id": "moving-load-fatigue-mechanisms", "type": "gap", "label": "Moving Load Mechanisms", "community": 3},
+        {"id": "cfrp-fatigue-variable-amplitude-loading", "type": "gap", "label": "CFRP Variable Amplitude", "community": 4},
+        {"id": "optimization-of-cfrp-strengthening-design", "type": "gap", "label": "CFRP Design Optimization", "community": 4}
+      ],
+      "edges": []
+    };
+
+    // Generate edges
+    const edgesData = [
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Susanto Teng", 3],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Wei Ma", 2],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Fang Wang", 2],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Fatigue Loading", 3],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Shear Strength", 3],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Web Reinforcement", 3],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Deep Beams", 3],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Reinforced Concrete", 2],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Diagonal Cracking", 2],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Fatigue Testing Of Deep Beams", 2],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "S-N Curve", 2],
+      ["aci-2000-deep-beams-fatigue-web-reinforcement", "Extended ACI Deep Beam Fatigue Equations", 3],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Susanto Teng", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Fang Wang", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Continuum Damage Mechanics", 3],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Constitutive Modeling", 3],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Finite Element Analysis", 3],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Reinforced Concrete", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Fatigue Loading", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Damage Mechanics", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Strength Degradation", 3],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "Deep Beams", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "2d-to-3d-fatigue-model-extension", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "bond-slip-fatigue-modeling", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "steel-fatigue-degradation-model", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "variable-amplitude-fatigue", 2],
+      ["aci-2001-damage-constitutive-model-rc-fatigue", "biaxial-fatigue-validation", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "Jun Zhang", 3],
+      ["zhang-2001-fatigue-size-effect-concrete", "Victor C. Li", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "Henrik Stang", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "Semianalytical Method", 3],
+      ["zhang-2001-fatigue-size-effect-concrete", "Fatigue Testing", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "Concrete", 3],
+      ["zhang-2001-fatigue-size-effect-concrete", "Size Effect", 3],
+      ["zhang-2001-fatigue-size-effect-concrete", "Fatigue Life", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "Flexural Fatigue", 3],
+      ["zhang-2001-fatigue-size-effect-concrete", "Crack Bridging", 3],
+      ["zhang-2001-fatigue-size-effect-concrete", "S-N Curve", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "Fracture Mechanics", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "lack-of-fatigue-size-effect-experiments", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "missing-crack-initiation-phase-in-fatigue-model", 2],
+      ["zhang-2001-fatigue-size-effect-concrete", "envelope-curve-validity-in-flexural-fatigue", 2],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Ahmed Attia Drar", 3],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Takashi Matsumoto", 2],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Bridging Stress Degradation", 3],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Smear Crack Model", 2],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Plain Bar Reinforcement", 3],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Moving Load Fatigue", 3],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Punching Shear Failure", 2],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "Finite Element Analysis", 2],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "plain-vs-deformed-bar-fatigue-comparison", 2],
+      ["drar-2016-fatigue-rc-slabs-plain-bars", "moving-load-fatigue-mechanisms", 2],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "Nawal Kishor Banjara", 3],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "K. Ramanjaneyulu", 2],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "CFRP Strengthening", 3],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "Flexural Deficiency", 3],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "S-N Expression", 2],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "Smear Crack Model", 2],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "CFRP Fabric", 2],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "Fatigue Life", 2],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "cfrp-fatigue-variable-amplitude-loading", 2],
+      ["banjara-2019-flexural-deficient-cfrp-fatigue", "optimization-of-cfrp-strengthening-design", 2],
+      ["Susanto Teng", "Deep Beams", 2],
+      ["Susanto Teng", "Fatigue Loading", 2],
+      ["Susanto Teng", "Shear Strength", 2],
+      ["Susanto Teng", "Fang Wang", 2],
+      ["Susanto Teng", "Wei Ma", 2],
+      ["Susanto Teng", "Constitutive Modeling", 2],
+      ["Susanto Teng", "Finite Element Analysis", 2],
+      ["Wei Ma", "Fatigue Loading", 1],
+      ["Wei Ma", "Deep Beams", 1],
+      ["Wei Ma", "Shear Strength", 1],
+      ["Wei Ma", "Susanto Teng", 2],
+      ["Wei Ma", "Fang Wang", 1],
+      ["Fang Wang", "Constitutive Modeling", 2],
+      ["Fang Wang", "Finite Element Analysis", 2],
+      ["Fang Wang", "Susanto Teng", 2],
+      ["Fang Wang", "Wei Ma", 1],
+      ["Fang Wang", "Deep Beams", 1],
+      ["Jun Zhang", "Semianalytical Method", 2],
+      ["Jun Zhang", "Fatigue Life", 2],
+      ["Jun Zhang", "Crack Bridging", 2],
+      ["Jun Zhang", "Concrete", 2],
+      ["Jun Zhang", "Victor C. Li", 2],
+      ["Jun Zhang", "Henrik Stang", 2],
+      ["Jun Zhang", "Size Effect", 2],
+      ["Victor C. Li", "Crack Bridging", 2],
+      ["Victor C. Li", "Size Effect", 2],
+      ["Victor C. Li", "Concrete", 2],
+      ["Victor C. Li", "Flexural Fatigue", 1],
+      ["Victor C. Li", "Jun Zhang", 2],
+      ["Victor C. Li", "Henrik Stang", 2],
+      ["Henrik Stang", "Crack Bridging", 2],
+      ["Henrik Stang", "Fatigue Testing", 2],
+      ["Henrik Stang", "Concrete", 2],
+      ["Henrik Stang", "Fracture Mechanics", 1],
+      ["Henrik Stang", "Jun Zhang", 2],
+      ["Henrik Stang", "Victor C. Li", 2],
+      ["Ahmed Attia Drar", "Bridging Stress Degradation", 2],
+      ["Ahmed Attia Drar", "Plain Bar Reinforcement", 2],
+      ["Ahmed Attia Drar", "Moving Load Fatigue", 2],
+      ["Ahmed Attia Drar", "Takashi Matsumoto", 2],
+      ["Takashi Matsumoto", "Bridging Stress Degradation", 1],
+      ["Takashi Matsumoto", "Moving Load Fatigue", 2],
+      ["Takashi Matsumoto", "Punching Shear Failure", 1],
+      ["Takashi Matsumoto", "Ahmed Attia Drar", 2],
+      ["Nawal Kishor Banjara", "CFRP Strengthening", 2],
+      ["Nawal Kishor Banjara", "Flexural Deficiency", 2],
+      ["Nawal Kishor Banjara", "S-N Expression", 2],
+      ["Nawal Kishor Banjara", "K. Ramanjaneyulu", 2],
+      ["K. Ramanjaneyulu", "CFRP Strengthening", 2],
+      ["K. Ramanjaneyulu", "Flexural Deficiency", 1],
+      ["K. Ramanjaneyulu", "Fatigue Life", 1],
+      ["K. Ramanjaneyulu", "Nawal Kishor Banjara", 2],
+      ["Continuum Damage Mechanics", "Damage Mechanics", 2],
+      ["Continuum Damage Mechanics", "Constitutive Modeling", 2],
+      ["Continuum Damage Mechanics", "Finite Element Analysis", 2],
+      ["Continuum Damage Mechanics", "Strength Degradation", 2],
+      ["Continuum Damage Mechanics", "Fatigue Loading", 2],
+      ["Continuum Damage Mechanics", "Reinforced Concrete", 2],
+      ["Constitutive Modeling", "Continuum Damage Mechanics", 2],
+      ["Constitutive Modeling", "Finite Element Analysis", 2],
+      ["Constitutive Modeling", "Reinforced Concrete", 2],
+      ["Constitutive Modeling", "Fatigue Loading", 2],
+      ["Constitutive Modeling", "Susanto Teng", 1],
+      ["Constitutive Modeling", "Fang Wang", 1],
+      ["Fatigue Testing Of Deep Beams", "Deep Beams", 2],
+      ["Fatigue Testing Of Deep Beams", "Fatigue Loading", 2],
+      ["Fatigue Testing Of Deep Beams", "Shear Strength", 1],
+      ["Fatigue Testing Of Deep Beams", "Web Reinforcement", 2],
+      ["Fatigue Testing Of Deep Beams", "Diagonal Cracking", 2],
+      ["Fatigue Testing Of Deep Beams", "S-N Curve", 1],
+      ["Extended ACI Deep Beam Fatigue Equations", "Shear Strength", 2],
+      ["Extended ACI Deep Beam Fatigue Equations", "Deep Beams", 2],
+      ["Extended ACI Deep Beam Fatigue Equations", "S-N Curve", 2],
+      ["Extended ACI Deep Beam Fatigue Equations", "Fatigue Loading", 2],
+      ["Extended ACI Deep Beam Fatigue Equations", "conservatism-in-extended-aci-fatigue-predictions", 2],
+      ["Extended ACI Deep Beam Fatigue Equations", "fatigue-behavior-at-other-shear-span-depth-ratios", 2],
+      ["Extended ACI Deep Beam Fatigue Equations", "flexural-fatigue-failure-in-deep-beams", 2],
+      ["Semianalytical Method", "Fatigue Testing", 2],
+      ["Semianalytical Method", "Crack Bridging", 2],
+      ["Semianalytical Method", "Size Effect", 2],
+      ["Semianalytical Method", "S-N Curve", 2],
+      ["Semianalytical Method", "Flexural Fatigue", 2],
+      ["Fatigue Testing", "S-N Curve", 2],
+      ["Fatigue Testing", "Flexural Fatigue", 2],
+      ["Fatigue Testing", "Fatigue Life", 2],
+      ["Fatigue Testing", "Concrete", 2],
+      ["Fatigue Testing", "Semianalytical Method", 2],
+      ["Bridging Stress Degradation", "Smear Crack Model", 2],
+      ["Bridging Stress Degradation", "Moving Load Fatigue", 2],
+      ["Bridging Stress Degradation", "Plain Bar Reinforcement", 2],
+      ["Bridging Stress Degradation", "Fatigue Life", 1],
+      ["Bridging Stress Degradation", "Crack Bridging", 2],
+      ["Smear Crack Model", "Finite Element Analysis", 2],
+      ["Smear Crack Model", "Bridging Stress Degradation", 2],
+      ["Smear Crack Model", "Continuum Damage Mechanics", 1],
+      ["Smear Crack Model", "Moving Load Fatigue", 1],
+      ["CFRP Strengthening", "Flexural Deficiency", 2],
+      ["CFRP Strengthening", "S-N Expression", 2],
+      ["CFRP Strengthening", "Fatigue Testing", 1],
+      ["CFRP Strengthening", "CFRP Fabric", 2],
+      ["CFRP Strengthening", "optimization-of-cfrp-strengthening-design", 2],
+      ["Finite Element Analysis", "Continuum Damage Mechanics", 2],
+      ["Finite Element Analysis", "Constitutive Modeling", 2],
+      ["Finite Element Analysis", "Reinforced Concrete", 2],
+      ["Finite Element Analysis", "Deep Beams", 2],
+      ["Finite Element Analysis", "Smear Crack Model", 2],
+      ["Finite Element Analysis", "bond-slip-fatigue-modeling", 1],
+      ["Reinforced Concrete", "Deep Beams", 2],
+      ["Reinforced Concrete", "Shear Strength", 2],
+      ["Reinforced Concrete", "Diagonal Cracking", 2],
+      ["Reinforced Concrete", "Fatigue Loading", 2],
+      ["Reinforced Concrete", "Web Reinforcement", 2],
+      ["Reinforced Concrete", "Concrete", 2],
+      ["Concrete", "Size Effect", 2],
+      ["Concrete", "Crack Bridging", 2],
+      ["Concrete", "Flexural Fatigue", 2],
+      ["Concrete", "Fatigue Life", 2],
+      ["Concrete", "S-N Curve", 2],
+      ["Concrete", "Fracture Mechanics", 2],
+      ["Plain Bar Reinforcement", "Moving Load Fatigue", 2],
+      ["Plain Bar Reinforcement", "Bridging Stress Degradation", 2],
+      ["Plain Bar Reinforcement", "Punching Shear Failure", 1],
+      ["Plain Bar Reinforcement", "plain-vs-deformed-bar-fatigue-comparison", 2],
+      ["CFRP Fabric", "CFRP Strengthening", 2],
+      ["CFRP Fabric", "Flexural Deficiency", 1],
+      ["CFRP Fabric", "S-N Expression", 1],
+      ["Fatigue Loading", "S-N Curve", 2],
+      ["Fatigue Loading", "Shear Strength", 2],
+      ["Fatigue Loading", "Web Reinforcement", 2],
+      ["Fatigue Loading", "Strength Degradation", 2],
+      ["Fatigue Loading", "Fatigue Life", 2],
+      ["Fatigue Loading", "variable-amplitude-fatigue", 1],
+      ["Fatigue Loading", "variable-amplitude-fatigue-in-deep-beams", 1],
+      ["Shear Strength", "Deep Beams", 2],
+      ["Shear Strength", "Web Reinforcement", 2],
+      ["Shear Strength", "Extended ACI Deep Beam Fatigue Equations", 2],
+      ["Shear Strength", "Diagonal Cracking", 1],
+      ["Shear Strength", "Punching Shear Failure", 1],
+      ["Deep Beams", "Diagonal Cracking", 2],
+      ["Deep Beams", "Web Reinforcement", 2],
+      ["Deep Beams", "Shear Strength", 2],
+      ["Deep Beams", "Fatigue Loading", 2],
+      ["Deep Beams", "flexural-fatigue-failure-in-deep-beams", 2],
+      ["Deep Beams", "variable-amplitude-fatigue-in-deep-beams", 1],
+      ["Deep Beams", "fatigue-behavior-at-other-shear-span-depth-ratios", 1],
+      ["Diagonal Cracking", "Deep Beams", 2],
+      ["Diagonal Cracking", "Shear Strength", 2],
+      ["Diagonal Cracking", "Web Reinforcement", 2],
+      ["Diagonal Cracking", "Fatigue Loading", 1],
+      ["Web Reinforcement", "Deep Beams", 2],
+      ["Web Reinforcement", "Shear Strength", 2],
+      ["Web Reinforcement", "Diagonal Cracking", 2],
+      ["Web Reinforcement", "Fatigue Loading", 2],
+      ["Damage Mechanics", "Continuum Damage Mechanics", 2],
+      ["Damage Mechanics", "Constitutive Modeling", 2],
+      ["Damage Mechanics", "Strength Degradation", 2],
+      ["Damage Mechanics", "Fatigue Loading", 2],
+      ["Damage Mechanics", "Reinforced Concrete", 2],
+      ["Strength Degradation", "Damage Mechanics", 2],
+      ["Strength Degradation", "Fatigue Loading", 2],
+      ["Strength Degradation", "Constitutive Modeling", 2],
+      ["Strength Degradation", "Continuum Damage Mechanics", 2],
+      ["S-N Curve", "Fatigue Loading", 2],
+      ["S-N Curve", "Fatigue Life", 2],
+      ["S-N Curve", "Flexural Fatigue", 2],
+      ["S-N Curve", "Size Effect", 2],
+      ["S-N Curve", "S-N Expression", 2],
+      ["Size Effect", "Fatigue Life", 2],
+      ["Size Effect", "Flexural Fatigue", 2],
+      ["Size Effect", "Crack Bridging", 2],
+      ["Size Effect", "Concrete", 2],
+      ["Size Effect", "S-N Curve", 2],
+      ["Size Effect", "Fracture Mechanics", 1],
+      ["Size Effect", "lack-of-fatigue-size-effect-experiments", 2],
+      ["Fatigue Life", "Size Effect", 2],
+      ["Fatigue Life", "Flexural Fatigue", 2],
+      ["Fatigue Life", "Crack Bridging", 2],
+      ["Fatigue Life", "S-N Curve", 2],
+      ["Fatigue Life", "Concrete", 1],
+      ["Flexural Fatigue", "Fatigue Life", 2],
+      ["Flexural Fatigue", "Size Effect", 2],
+      ["Flexural Fatigue", "Crack Bridging", 2],
+      ["Flexural Fatigue", "S-N Curve", 2],
+      ["Flexural Fatigue", "Concrete", 2],
+      ["Flexural Fatigue", "Semianalytical Method", 2],
+      ["Flexural Fatigue", "envelope-curve-validity-in-flexural-fatigue", 2],
+      ["Crack Bridging", "Flexural Fatigue", 2],
+      ["Crack Bridging", "Fatigue Life", 2],
+      ["Crack Bridging", "Size Effect", 2],
+      ["Crack Bridging", "Concrete", 2],
+      ["Crack Bridging", "Semianalytical Method", 2],
+      ["Crack Bridging", "Bridging Stress Degradation", 2],
+      ["Fracture Mechanics", "Size Effect", 2],
+      ["Fracture Mechanics", "Crack Bridging", 2],
+      ["Fracture Mechanics", "Semianalytical Method", 2],
+      ["Fracture Mechanics", "Flexural Fatigue", 2],
+      ["Fracture Mechanics", "Concrete", 2],
+      ["Moving Load Fatigue", "Fatigue Loading", 2],
+      ["Moving Load Fatigue", "Punching Shear Failure", 2],
+      ["Moving Load Fatigue", "Plain Bar Reinforcement", 2],
+      ["Moving Load Fatigue", "Bridging Stress Degradation", 2],
+      ["Moving Load Fatigue", "moving-load-fatigue-mechanisms", 2],
+      ["Punching Shear Failure", "Shear Strength", 1],
+      ["Punching Shear Failure", "Moving Load Fatigue", 2],
+      ["Punching Shear Failure", "Plain Bar Reinforcement", 1],
+      ["Flexural Deficiency", "CFRP Strengthening", 2],
+      ["Flexural Deficiency", "S-N Expression", 2],
+      ["Flexural Deficiency", "Fatigue Loading", 2],
+      ["Flexural Deficiency", "optimization-of-cfrp-strengthening-design", 1],
+      ["S-N Expression", "S-N Curve", 2],
+      ["S-N Expression", "Fatigue Life", 2],
+      ["S-N Expression", "Flexural Deficiency", 2],
+      ["S-N Expression", "CFRP Strengthening", 2],
+      ["2d-to-3d-fatigue-model-extension", "Continuum Damage Mechanics", 2],
+      ["2d-to-3d-fatigue-model-extension", "Constitutive Modeling", 2],
+      ["2d-to-3d-fatigue-model-extension", "Finite Element Analysis", 2],
+      ["bond-slip-fatigue-modeling", "Reinforced Concrete", 2],
+      ["bond-slip-fatigue-modeling", "Finite Element Analysis", 2],
+      ["bond-slip-fatigue-modeling", "Fatigue Loading", 2],
+      ["bond-slip-fatigue-modeling", "Continuum Damage Mechanics", 1],
+      ["bond-slip-fatigue-modeling", "plain-vs-deformed-bar-fatigue-comparison", 2],
+      ["steel-fatigue-degradation-model", "Reinforced Concrete", 2],
+      ["steel-fatigue-degradation-model", "Constitutive Modeling", 2],
+      ["steel-fatigue-degradation-model", "Fatigue Loading", 2],
+      ["steel-fatigue-degradation-model", "Strength Degradation", 2],
+      ["variable-amplitude-fatigue", "Fatigue Loading", 2],
+      ["variable-amplitude-fatigue", "Damage Mechanics", 2],
+      ["variable-amplitude-fatigue", "Continuum Damage Mechanics", 2],
+      ["variable-amplitude-fatigue", "Deep Beams", 1],
+      ["variable-amplitude-fatigue", "variable-amplitude-fatigue-in-deep-beams", 2],
+      ["variable-amplitude-fatigue", "cfrp-fatigue-variable-amplitude-loading", 2],
+      ["biaxial-fatigue-validation", "Strength Degradation", 2],
+      ["biaxial-fatigue-validation", "Constitutive Modeling", 2],
+      ["biaxial-fatigue-validation", "Fatigue Loading", 2],
+      ["biaxial-fatigue-validation", "Reinforced Concrete", 2],
+      ["fatigue-behavior-at-other-shear-span-depth-ratios", "Deep Beams", 2],
+      ["fatigue-behavior-at-other-shear-span-depth-ratios", "Shear Strength", 2],
+      ["fatigue-behavior-at-other-shear-span-depth-ratios", "Extended ACI Deep Beam Fatigue Equations", 2],
+      ["fatigue-behavior-at-other-shear-span-depth-ratios", "Fatigue Loading", 2],
+      ["conservatism-in-extended-aci-fatigue-predictions", "Extended ACI Deep Beam Fatigue Equations", 2],
+      ["conservatism-in-extended-aci-fatigue-predictions", "Shear Strength", 2],
+      ["conservatism-in-extended-aci-fatigue-predictions", "Fatigue Loading", 2],
+      ["conservatism-in-extended-aci-fatigue-predictions", "Deep Beams", 1],
+      ["flexural-fatigue-failure-in-deep-beams", "Deep Beams", 2],
+      ["flexural-fatigue-failure-in-deep-beams", "Web Reinforcement", 2],
+      ["flexural-fatigue-failure-in-deep-beams", "Fatigue Loading", 2],
+      ["flexural-fatigue-failure-in-deep-beams", "Flexural Fatigue", 1],
+      ["variable-amplitude-fatigue-in-deep-beams", "Deep Beams", 2],
+      ["variable-amplitude-fatigue-in-deep-beams", "Fatigue Loading", 2],
+      ["variable-amplitude-fatigue-in-deep-beams", "variable-amplitude-fatigue", 2],
+      ["variable-amplitude-fatigue-in-deep-beams", "S-N Curve", 1],
+      ["lack-of-fatigue-size-effect-experiments", "Size Effect", 2],
+      ["lack-of-fatigue-size-effect-experiments", "Fatigue Life", 2],
+      ["lack-of-fatigue-size-effect-experiments", "Flexural Fatigue", 2],
+      ["lack-of-fatigue-size-effect-experiments", "Fatigue Testing", 2],
+      ["missing-crack-initiation-phase-in-fatigue-model", "Fatigue Life", 2],
+      ["missing-crack-initiation-phase-in-fatigue-model", "Flexural Fatigue", 2],
+      ["missing-crack-initiation-phase-in-fatigue-model", "Semianalytical Method", 2],
+      ["envelope-curve-validity-in-flexural-fatigue", "Crack Bridging", 2],
+      ["envelope-curve-validity-in-flexural-fatigue", "Flexural Fatigue", 2],
+      ["envelope-curve-validity-in-flexural-fatigue", "Fatigue Life", 2],
+      ["plain-vs-deformed-bar-fatigue-comparison", "Plain Bar Reinforcement", 2],
+      ["plain-vs-deformed-bar-fatigue-comparison", "bond-slip-fatigue-modeling", 2],
+      ["plain-vs-deformed-bar-fatigue-comparison", "Bridging Stress Degradation", 2],
+      ["moving-load-fatigue-mechanisms", "Moving Load Fatigue", 2],
+      ["moving-load-fatigue-mechanisms", "Smear Crack Model", 2],
+      ["moving-load-fatigue-mechanisms", "Bridging Stress Degradation", 1],
+      ["cfrp-fatigue-variable-amplitude-loading", "CFRP Strengthening", 2],
+      ["cfrp-fatigue-variable-amplitude-loading", "Fatigue Life", 2],
+      ["cfrp-fatigue-variable-amplitude-loading", "variable-amplitude-fatigue", 2],
+      ["optimization-of-cfrp-strengthening-design", "CFRP Strengthening", 2],
+      ["optimization-of-cfrp-strengthening-design", "Flexural Deficiency", 2],
+      ["optimization-of-cfrp-strengthening-design", "Fatigue Life", 1]
+    ];
+
+    edgesData.forEach(e => {
+      graphData.edges.push({ from: e[0], to: e[1], value: e[2], width: e[2] * 0.5 });
+    });
+
+    // Node colors by type
+    const colors = {
+      source: { background: '#ff6b6b', border: '#c0392b' },
+      author: { background: '#4ecdc4', border: '#16a085' },
+      method: { background: '#45b7d1', border: '#2980b9' },
+      material: { background: '#96ceb4', border: '#27ae60' },
+      concept: { background: '#ffeaa7', border: '#f39c12', font: '#333' },
+      gap: { background: '#dfe6e9', border: '#636e72', font: '#333' }
+    };
+
+    // Community colors
+    const communityColors = {
+      0: '#a29bfe',
+      1: '#ff7675',
+      2: '#55efc4',
+      3: '#fdcb6e',
+      4: '#e84393'
+    };
+
+    const nodes = graphData.nodes.map(node => ({
+      id: node.id,
+      label: node.label,
+      group: node.type,
+      color: colors[node.type].background,
+      border: { color: colors[node.type].border, width: 2 },
+      font: { color: colors[node.type].font || '#fff', size: 12 },
+      size: node.type === 'source' ? 25 : node.type === 'author' ? 20 : 15,
+      community: node.community,
+      data: node
+    }));
+
+    const container = document.getElementById('network');
+    const data = { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(graphData.edges) };
+    const options = {
+      nodes: { shape: 'dot', scaling: { min: 10, max: 30 } },
+      edges: { color: { color: 'rgba(100, 100, 100, 0.3)', highlight: 'rgba(233, 69, 96, 0.6)' }, smooth: { type: 'continuous' } },
+      groups: {
+        source: { color: colors.source },
+        author: { color: colors.author },
+        method: { color: colors.method },
+        material: { color: colors.material },
+        concept: { color: colors.concept },
+        gap: { color: colors.gap }
+      },
+      layout: {
+        randomSeed: 42,
+        improvedLayout: true,
+        hierarchical: { enabled: false }
+      },
+      physics: {
+        stabilization: { iterations: 150 },
+        barnesHut: { gravitationalConstant: -3000, springConstant: 0.04, springLength: 150 }
+      },
+      interaction: { hover: true, tooltipDelay: 100 }
+    };
+
+    const network = new vis.Network(container, data, options);
+
+    // Node click handler
+    network.on('click', function(params) {
+      const nodeInfo = document.getElementById('nodeInfo');
+      if (params.nodes.length > 0) {
+        const nodeId = params.nodes[0];
+        const node = nodes.find(n => n.id === nodeId);
+        const connections = network.getConnectedNodes(nodeId);
+
+        document.getElementById('selectedLabel').textContent = node.label;
+        document.getElementById('selectedType').textContent = node.data.type.toUpperCase();
+        document.getElementById('selectedConnections').textContent = connections.length + ' connections';
+        nodeInfo.style.display = 'block';
+      } else {
+        nodeInfo.style.display = 'none';
+      }
+    });
+
+    // Community filter
+    function filterByCommunity(community) {
+      const filteredNodes = nodes.filter(n => community === 'all' || n.community == community);
+      const filteredIds = filteredNodes.map(n => n.id);
+      const filteredEdges = graphData.edges.filter(e => filteredIds.includes(e.from) && filteredIds.includes(e.to));
+
+      data.nodes.update(filteredNodes.map(n => ({
+        id: n.id,
+        hidden: community !== 'all' && n.community != community,
+        opacity: community === 'all' ? 1 : (n.community == community ? 1 : 0.1)
+      })));
+
+      data.edges.update(filteredEdges.map(e => ({
+        id: e.from + '-' + e.to,
+        hidden: community !== 'all' && (!filteredIds.includes(e.from) || !filteredIds.includes(e.to)),
+        opacity: community === 'all' ? 0.3 : (filteredIds.includes(e.from) && filteredIds.includes(e.to) ? 0.6 : 0.05)
+      })));
+    }
+
+    // Update stats
+    document.getElementById('nodeCount').textContent = graphData.nodes.length;
+    document.getElementById('edgeCount').textContent = graphData.edges.length;
+  </script>
+</body>
+</html>
